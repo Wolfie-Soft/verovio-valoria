@@ -186,6 +186,20 @@ FunctorCode CastOffSystemsFunctor::VisitSb(Sb *sb)
     return FUNCTOR_SIBLINGS;
 }
 
+// Valoria Studio: in smart mode an encoded <pb> always starts a new system (and CastOffPagesFunctor a new page).
+FunctorCode CastOffSystemsFunctor::VisitPb(Pb *pb)
+{
+    if (!m_smart) return this->VisitSystemElement(pb);
+    Measure *measure = dynamic_cast<Measure *>(m_currentSystem->GetLast(MEASURE));
+    if (measure != NULL) {
+        int measureRightX = measure->GetDrawingX() + measure->GetWidth() - m_shift;
+        m_currentSystem = new System();
+        m_page->AddChild(m_currentSystem);
+        m_shift += measureRightX;
+    }
+    pb->MoveItselfTo(m_currentSystem);
+    return FUNCTOR_SIBLINGS;
+}
 FunctorCode CastOffSystemsFunctor::VisitScoreDef(ScoreDef *scoreDef)
 {
     // Since the functor returns FUNCTOR_SIBLINGS we should never go lower than the system children
@@ -349,7 +363,10 @@ FunctorCode CastOffPagesFunctor::VisitSystem(System *system)
 
     const int systemMaxPerPage = m_doc->GetOptions()->m_systemMaxPerPage.GetValue();
     const int systemChildCount = m_currentPage->GetChildCount(SYSTEM);
-    if ((systemMaxPerPage && (systemMaxPerPage == systemChildCount))
+    // Valoria Studio: a system starting with an encoded <pb> (smart breaks) begins a new page
+    const bool encodedPb = (m_doc->GetOptions()->m_breaks.GetValue() == BREAKS_smart)
+        && (system->FindDescendantByType(PB, 1) != NULL);
+    if ((systemMaxPerPage && (systemMaxPerPage == systemChildCount)) || ((systemChildCount > 0) && encodedPb)
         || ((systemChildCount > 0)
             && (m_shift - system->GetDrawingYRel() + system->GetHeight() > this->GetAvailableDrawingHeight()))) {
         // If this is the last system in the list, it doesn't fit the page and it's a leftover system (has just one
